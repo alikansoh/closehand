@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import { ThemedText } from '@/components/themed-text';
+import { Brand } from '@/constants/theme';
 
 type StepItem = {
   label: string;
@@ -25,8 +26,6 @@ export function OnboardingProgress() {
   const progressPercent = ((currentIndex + 1) / STEPS.length) * 100;
 
   const goToStep = (index: number) => {
-    // User can return to any previous tab, and also current tab
-    // (avoid jumping to future step without required state)
     if (index <= currentIndex) {
       router.push(STEPS[index].route as any);
     }
@@ -94,12 +93,12 @@ const styles = StyleSheet.create({
   stepText: {
     color: '#D1D5DB',
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Poppins_600SemiBold',
   },
   percentText: {
-    color: '#60A5FA',
+    color: Brand.secondaryBlue,
     fontSize: 12,
-    fontWeight: '800',
+    fontFamily: 'Poppins_700Bold',
   },
   track: {
     height: 8,
@@ -109,7 +108,7 @@ const styles = StyleSheet.create({
   },
   fill: {
     height: '100%',
-    backgroundColor: '#2563EB',
+    backgroundColor: Brand.primaryBlue,
     borderRadius: 999,
   },
   tabs: {
@@ -127,12 +126,12 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.08)',
   },
   tabActive: {
-    backgroundColor: 'rgba(37,99,235,0.18)',
-    borderColor: '#2563EB',
+    backgroundColor: 'rgba(21,101,255,0.18)',
+    borderColor: Brand.primaryBlue,
   },
   tabCompleted: {
-    backgroundColor: 'rgba(16,185,129,0.14)',
-    borderColor: '#10B981',
+    backgroundColor: 'rgba(255,193,7,0.14)',
+    borderColor: Brand.accentOrange,
   },
   tabDisabled: {
     opacity: 0.5,
@@ -140,13 +139,13 @@ const styles = StyleSheet.create({
   tabText: {
     color: '#9CA3AF',
     fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Poppins_600SemiBold',
   },
   tabTextActive: {
     color: '#BFDBFE',
   },
   tabTextCompleted: {
-    color: '#A7F3D0',
+    color: '#FFE49B',
   },
   tabTextDisabled: {
     color: '#6B7280',

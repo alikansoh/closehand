@@ -1,48 +1,26 @@
-import { Redirect } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState } from 'react';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { Brand } from '@/constants/theme';
 
-type Destination =
-  | '/account-type'
-  | '/auth-choice'
-  | '/explore';
-
+/**
+ * Intentionally does nothing. `_layout.tsx`'s RoutingGate checks
+ * onboardingComplete -> authenticated -> role -> profileComplete on
+ * every mount and every auth/profile change, and redirects away from
+ * here automatically. Keeping logic here too would just create a
+ * second router fighting the first one.
+ */
 export default function Index() {
-  const [loading, setLoading] = useState(true);
-  const [destination, setDestination] =
-    useState<Destination>('/account-type');
-
-  useEffect(() => {
-    checkAppState();
-  }, []);
-
-  const checkAppState = async () => {
-    try {
-      const hasSeenOnboarding =
-        await AsyncStorage.getItem('hasSeenOnboarding');
-
-      const token =
-        await AsyncStorage.getItem('authToken');
-
-      if (!hasSeenOnboarding) {
-        setDestination('/account-type');
-      } else if (token) {
-        setDestination('/explore');
-      } else {
-        setDestination('/auth-choice');
-      }
-    } catch (error) {
-      console.error('Failed to check app state:', error);
-
-      setDestination('/account-type');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return null;
-  }
-
-  return <Redirect href={destination} />;
+  return (
+    <View style={styles.container}>
+      <ActivityIndicator size="large" color={Brand.secondaryBlue} />
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Brand.primaryDark,
+  },
+});
