@@ -124,9 +124,30 @@ export function SignupScreen({
       }
   
       console.log('Signup successful:', data.user?.id);
+
+      // Supabase intentionally does NOT return an error when the email is
+      // already registered — to avoid leaking which emails have accounts.
+      // Instead it returns a "fake" user object with no session. Depending
+      // on SDK/project version this s  ws up in one of two ways, so we
+      // check both:
+      //   1. `identities` is an empty array (most common signal), or
+      //   2. `confirmed_at` is already set (a real past timestamp) — which
+      //      only happens for an account that was already verified before.
+      //      A genuinely new signup always has `confirmed_at: null` until
+      //      the user taps the confirmation link.
+      const identities = data.user?.identities ?? [];
+      const alreadyRegisteredAndConfirmed =
+        !data.session && !!data.user && (identities.length === 0 || !!data.user.confirmed_at);
+
+      if (alreadyRegisteredAndConfirmed) {
+        setError('An account with this email already exists. Please sign in instead.');
+        return;
+      }
   
       if (!data.session) {
-        // Email confirmation is required.
+        // Email confirmation is required for a genuinely new signup
+        // (or a previously-unconfirmed account, which gets its
+        // confirmation email resent here).
         setCheckEmail(true);
         return;
       }

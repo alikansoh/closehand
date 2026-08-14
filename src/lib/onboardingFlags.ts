@@ -10,3 +10,7 @@ export async function getOnboardingComplete(): Promise<boolean> {
 export async function setOnboardingComplete(): Promise<void> {
   await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
 }
+
+export async function resetOnboarding(): Promise<void> {
+  await AsyncStorage.removeItem(ONBOARDING_KEY);
+}

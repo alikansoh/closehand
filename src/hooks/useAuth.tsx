@@ -1,117 +1,489 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  ReactNode,
+} from 'react';
+
 import type { Session } from '@supabase/supabase-js';
-import { supabase, UserRole, HomeownerRow, ProRow } from '@/lib/supabase';
+
+import {
+  supabase,
+  UserRole,
+  ProfileRow,
+  ProRow,
+  CustomerRow,
+} from '@/lib/supabase';
 
 type AuthState = {
   session: Session | null;
   loading: boolean;
+  profileLoading: boolean;
   authenticated: boolean;
   role: UserRole | null;
-  profileComplete: boolean;
-  homeownerRow: HomeownerRow | null;
+
+  profile: ProfileRow | null;
   proRow: ProRow | null;
+  customerRow: CustomerRow | null;
+
+  profileComplete: boolean;
+
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 
-const AuthContext = createContext<AuthState | undefined>(undefined);
+const AuthContext = createContext<AuthState | undefined>(
+  undefined
+);
 
-/**
- * Role comes straight from `session.user.app_metadata.role` — set once,
- * server-side, by the signup trigger (see lib/supabase.ts). It's never
- * user-editable and needs no DB query, so it's available the instant a
- * session exists. We only hit the DB once, for the ONE table that
- * matches the known role, to get `profile_complete` + the rest of the
- * row's fields.
- */
-function getRoleFromSession(session: Session | null): UserRole | null {
-  const role = session?.user?.app_metadata?.role;
-  return role === 'homeowner' || role === 'pro' ? role : null;
+function getRoleFromSession(
+  session: Session | null
+): UserRole | null {
+  /*
+   * We first check app_metadata.
+   *
+   * If your existing signup stores the role in user_metadata
+   * instead, we also support that as a fallback.
+   */
+  const appRole = session?.user?.app_metadata?.role;
+
+  if (appRole === 'pro' || appRole === 'customer') {
+    return appRole;
+  }
+
+  const userRole = session?.user?.user_metadata?.role;
+
+  if (userRole === 'pro' || userRole === 'customer') {
+    return userRole;
+  }
+
+  return null;
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [homeownerRow, setHomeownerRow] = useState<HomeownerRow | null>(null);
-  const [proRow, setProRow] = useState<ProRow | null>(null);
+export function AuthProvider({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const [session, setSession] =
+    useState<Session | null>(null);
+
+  const [profile, setProfile] =
+    useState<ProfileRow | null>(null);
+
+  const [proRow, setProRow] =
+    useState<ProRow | null>(null);
+
+  const [customerRow, setCustomerRow] =
+    useState<CustomerRow | null>(null);
+
+  /*
+   * General authentication loading.
+   */
   const [loading, setLoading] = useState(true);
+
+  /*
+   * IMPORTANT:
+   *
+   * This stays true while profiles/customers/pros are being
+   * fetched.
+   *
+   * RoutingGate uses this to prevent the setup screen from
+   * flashing for a moment after login.
+   */
+  const [profileLoading, setProfileLoading] =
+    useState(true);
 
   const role = getRoleFromSession(session);
 
-  const fetchRow = async (userId: string, forRole: UserRole) => {
-    const table = forRole === 'pro' ? 'pros' : 'homeowners';
-    const { data, error } = await supabase.from(table).select('*').eq('id', userId).maybeSingle();
+  /**
+   * ============================================================
+   * FETCH PROFILE
+   * ============================================================
+   */
 
-    if (error) {
-      console.error(`fetch ${table} error:`, error.message);
-      return;
-    }
+  const fetchProfile = useCallback(
+    async (
+      userId: string,
+      userRole: UserRole
+    ) => {
+      setProfileLoading(true);
 
-    if (forRole === 'pro') {
-      setProRow(data as ProRow | null);
-      setHomeownerRow(null);
-    } else {
-      setHomeownerRow(data as HomeownerRow | null);
-      setProRow(null);
-    }
-  };
+      try {
+        /*
+         * --------------------------------------------------------
+         * Common profile
+         * --------------------------------------------------------
+         */
 
-  const refreshProfile = async () => {
-    if (session?.user?.id && role) {
-      await fetchRow(session.user.id, role);
-    }
-  };
+        const {
+          data: profileData,
+          error: profileError,
+        } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', userId)
+          .maybeSingle();
+
+        if (profileError) {
+          console.error(
+            'fetch profiles error:',
+            profileError.message
+          );
+
+          setProfile(null);
+          setProRow(null);
+          setCustomerRow(null);
+
+          return;
+        }
+
+        setProfile(
+          profileData as ProfileRow | null
+        );
+
+        /*
+         * --------------------------------------------------------
+         * Professional
+         * --------------------------------------------------------
+         */
+
+        if (userRole === 'pro') {
+          const {
+            data,
+            error,
+          } = await supabase
+            .from('pros')
+            .select('*')
+            .eq('id', userId)
+            .maybeSingle();
+
+          if (error) {
+            console.error(
+              'fetch pros error:',
+              error.message
+            );
+
+            setProRow(null);
+            return;
+          }
+
+          setProRow(
+            data as ProRow | null
+          );
+
+          setCustomerRow(null);
+
+          return;
+        }
+
+        /*
+         * --------------------------------------------------------
+         * Customer
+         * --------------------------------------------------------
+         */
+
+        if (userRole === 'customer') {
+          const {
+            data,
+            error,
+          } = await supabase
+            .from('customers')
+            .select('*')
+            .eq('id', userId)
+            .maybeSingle();
+
+          if (error) {
+            console.error(
+              'fetch customers error:',
+              error.message
+            );
+
+            setCustomerRow(null);
+            return;
+          }
+
+          setCustomerRow(
+            data as CustomerRow | null
+          );
+
+          setProRow(null);
+
+          return;
+        }
+      } catch (error) {
+        console.error(
+          'fetchProfile unexpected error:',
+          error
+        );
+
+        setProfile(null);
+        setProRow(null);
+        setCustomerRow(null);
+      } finally {
+        /*
+         * This is the important part.
+         *
+         * RoutingGate is now allowed to make a routing
+         * decision only after this becomes false.
+         */
+        setProfileLoading(false);
+      }
+    },
+    []
+  );
+
+  /**
+   * ============================================================
+   * REFRESH PROFILE
+   * ============================================================
+   */
+
+  const refreshProfile = useCallback(
+    async () => {
+      if (!session?.user?.id || !role) {
+        return;
+      }
+
+      await fetchProfile(
+        session.user.id,
+        role
+      );
+    },
+    [
+      session,
+      role,
+      fetchProfile,
+    ]
+  );
+
+  /**
+   * ============================================================
+   * LOAD INITIAL SESSION
+   * ============================================================
+   */
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      setSession(session);
-      const initialRole = getRoleFromSession(session);
-      if (session?.user?.id && initialRole) {
-        await fetchRow(session.user.id, initialRole);
-      }
-      setLoading(false);
-    });
+    let mounted = true;
 
-    const { data: listener } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
-      setSession(newSession);
-      const newRole = getRoleFromSession(newSession);
-      if (newSession?.user?.id && newRole) {
-        await fetchRow(newSession.user.id, newRole);
-      } else {
-        setHomeownerRow(null);
-        setProRow(null);
+    const loadSession = async () => {
+      try {
+        const {
+          data: {
+            session: currentSession,
+          },
+        } = await supabase.auth.getSession();
+
+        if (!mounted) {
+          return;
+        }
+
+        setSession(currentSession);
+
+        const initialRole =
+          getRoleFromSession(
+            currentSession
+          );
+
+        if (
+          currentSession?.user?.id &&
+          initialRole
+        ) {
+          await fetchProfile(
+            currentSession.user.id,
+            initialRole
+          );
+        } else {
+          /*
+           * There is no authenticated user/profile to load.
+           */
+          setProfile(null);
+          setProRow(null);
+          setCustomerRow(null);
+          setProfileLoading(false);
+        }
+      } catch (error) {
+        console.error(
+          'loadSession error:',
+          error
+        );
+
+        if (mounted) {
+          setProfile(null);
+          setProRow(null);
+          setCustomerRow(null);
+          setProfileLoading(false);
+        }
+      } finally {
+        if (mounted) {
+          setLoading(false);
+        }
       }
-    });
+    };
+
+    loadSession();
+
+    /**
+     * ==========================================================
+     * AUTH STATE LISTENER
+     * ==========================================================
+     */
+
+    const {
+      data: {
+        subscription,
+      },
+    } =
+      supabase.auth.onAuthStateChange(
+        async (
+          _event,
+          newSession
+        ) => {
+          if (!mounted) {
+            return;
+          }
+
+          setSession(newSession);
+
+          const newRole =
+            getRoleFromSession(
+              newSession
+            );
+
+          /*
+           * User logged out.
+           */
+          if (
+            !newSession?.user?.id ||
+            !newRole
+          ) {
+            setProfile(null);
+            setProRow(null);
+            setCustomerRow(null);
+
+            setProfileLoading(false);
+
+            return;
+          }
+
+          /*
+           * User logged in.
+           *
+           * Start loading the profile BEFORE RoutingGate
+           * makes any setup/tabs decision.
+           */
+          await fetchProfile(
+            newSession.user.id,
+            newRole
+          );
+        }
+      );
 
     return () => {
-      listener.subscription.unsubscribe();
+      mounted = false;
+      subscription.unsubscribe();
     };
-  }, []);
+  }, [fetchProfile]);
+
+  /**
+   * ============================================================
+   * SIGN OUT
+   * ============================================================
+   */
 
   const signOut = async () => {
-    await supabase.auth.signOut();
-    setHomeownerRow(null);
+    setProfileLoading(true);
+
+    const {
+      error,
+    } = await supabase.auth.signOut();
+
+    if (error) {
+      console.error(
+        'signOut error:',
+        error.message
+      );
+    }
+
+    setSession(null);
+    setProfile(null);
     setProRow(null);
+    setCustomerRow(null);
+
+    setProfileLoading(false);
   };
 
-  const currentRow = role === 'pro' ? proRow : homeownerRow;
+  /**
+   * ============================================================
+   * PROFILE COMPLETE
+   * ============================================================
+   */
+
+  const profileComplete =
+    profile?.profile_complete === true ||
+    (
+      role === 'pro' &&
+      proRow?.profile_complete === true
+    ) ||
+    (
+      role === 'customer' &&
+      customerRow?.profile_complete === true
+    );
+
+  /**
+   * ============================================================
+   * CONTEXT VALUE
+   * ============================================================
+   */
 
   const value: AuthState = {
     session,
+
     loading,
+
+    profileLoading,
+
     authenticated: !!session,
+
     role,
-    profileComplete: !!currentRow?.profile_complete,
-    homeownerRow,
+
+    profile,
+
     proRow,
+
+    customerRow,
+
+    profileComplete,
+
     refreshProfile,
+
     signOut,
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
+/**
+ * ============================================================
+ * USE AUTH
+ * ============================================================
+ */
+
 export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within an AuthProvider');
-  return ctx;
+  const context =
+    useContext(AuthContext);
+
+  if (!context) {
+    throw new Error(
+      'useAuth must be used within an AuthProvider'
+    );
+  }
+
+  return context;
 }

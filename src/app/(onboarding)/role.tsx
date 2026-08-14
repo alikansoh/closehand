@@ -19,7 +19,7 @@ type RoleOption = {
 
 const ROLES: RoleOption[] = [
   {
-    key: 'homeowner',
+    key: 'customer',
     title: 'I need a service',
     description: 'Find and book trusted, verified pros for jobs around your home.',
     icon: 'home-outline',

@@ -1,79 +1,142 @@
 import { useEffect } from 'react';
-import { View, ActivityIndicator, Text } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ActivityIndicator,
+} from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 
 export default function AuthCallback() {
-  const params = useLocalSearchParams<{
-    code?: string;
-    error?: string;
-    error_code?: string;
-    error_description?: string;
-  }>();
+  const params = useLocalSearchParams();
 
   useEffect(() => {
+    let mounted = true;
+
     const handleCallback = async () => {
-      console.log('AUTH CALLBACK PARAMS:', params);
+      try {
+        /*
+         * Supabase PKCE returns a ?code=...
+         * parameter to the callback.
+         */
+        const code =
+          typeof params.code === 'string'
+            ? params.code
+            : null;
 
-      // Supabase returned an error
-      if (params.error) {
-        console.error(
-          'Supabase auth error:',
-          params.error,
-          params.error_code,
-          params.error_description
+        if (!code) {
+          /*
+           * Sometimes the session may already have been
+           * established by the auth listener.
+           */
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+
+          if (!mounted) return;
+
+          if (session) {
+            router.replace('/(tabs)/explore');
+            return;
+          }
+
+          console.error(
+            'Auth callback: no authorization code found.'
+          );
+
+          router.replace('/(auth)/login');
+          return;
+        }
+
+        /*
+         * Exchange the email confirmation code
+         * for a Supabase session.
+         */
+        const {
+          data,
+          error,
+        } = await supabase.auth.exchangeCodeForSession(
+          code
         );
-        return;
-      }
 
-      const code = params.code;
+        if (error) {
+          console.error(
+            'exchangeCodeForSession error:',
+            error.message
+          );
 
-      if (!code) {
-        console.error('No authentication code found');
-        return;
-      }
+          if (mounted) {
+            router.replace('/(auth)/login');
+          }
 
-      console.log('AUTH CODE FOUND');
+          return;
+        }
 
-      const { error } =
-        await supabase.auth.exchangeCodeForSession(code);
+        if (!mounted) return;
 
-      if (error) {
+        if (!data.session) {
+          console.error(
+            'Auth callback: session was not created.'
+          );
+
+          router.replace('/(auth)/login');
+          return;
+        }
+
+        /*
+         * We now have a valid authenticated session.
+         *
+         * The root routing/auth system will determine
+         * whether the user needs setup or can enter
+         * the app.
+         */
+        router.replace('/(tabs)/explore');
+      } catch (error) {
         console.error(
-          'exchangeCodeForSession error:',
-          error.message
+          'Auth callback error:',
+          error
         );
-        return;
+
+        if (mounted) {
+          router.replace('/(auth)/login');
+        }
       }
-
-      console.log('AUTH SESSION CREATED');
-
-      // Your AuthProvider / RoutingGate will now
-      // see the authenticated session.
-      router.replace('/');
     };
 
     handleCallback();
-  }, [
-    params.code,
-    params.error,
-    params.error_code,
-    params.error_description,
-  ]);
+
+    return () => {
+      mounted = false;
+    };
+  }, [params.code]);
 
   return (
-    <View
-      style={{
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <ActivityIndicator size="large" />
+    <View style={styles.container}>
+      <ActivityIndicator
+        size="large"
+        color="#4F8EF7"
+      />
 
-      <Text style={{ marginTop: 16 }}>
-        Confirming your email...
+      <Text style={styles.text}>
+        Confirming your account…
       </Text>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#0F2340',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+
+  text: {
+    marginTop: 16,
+    color: '#ffffff',
+    fontSize: 16,
+  },
+});

@@ -1,13 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 
-export default function Explore() {
+export default function ExploreScreen() {
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>
-        CloseHand
-      </Text>
-
-      <Text>
+      <Text style={styles.title}>Explore</Text>
+      <Text style={styles.subtitle}>
         Find trusted professionals near you.
       </Text>
     </View>
@@ -17,13 +14,17 @@ export default function Explore() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
   },
-
   title: {
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: '700',
-    marginBottom: 10,
+  },
+  subtitle: {
+    marginTop: 8,
+    fontSize: 16,
+    color: '#666',
   },
 });

@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { Brand } from '@/constants/theme';
-import { setOnboardingComplete } from '@/lib/onboardingFlags';
+import { useOnboarding } from '@/app/_layout';
 
 const { width } = Dimensions.get('window');
 
@@ -213,9 +213,10 @@ function SlideView({ item, active }: { item: Slide; active: boolean }) {
 export default function Welcome() {
   const [index, setIndex] = useState(0);
   const listRef = useRef<FlatList<Slide>>(null);
+  const { completeOnboarding } = useOnboarding();
 
   const finishOnboarding = async () => {
-    await setOnboardingComplete();
+    await completeOnboarding();
     router.replace('/(onboarding)/role');
   };
 
